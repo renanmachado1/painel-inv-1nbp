@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<script>window.__CONF = {"url":"https://hflumcroobqohvkudyyp.supabase.co","key":"sb_publishable_vv5gU2w-V47myuMFBLc2FQ__KsMukOd"}; window.__UNITS = [{"name":"Porto Alegre/RS","n":2545,"pl":36},{"name":"Matriz – Santa Cruz do Sul","n":1839,"pl":189},{"name":"Uruguaiana/RS","n":466,"pl":22},{"name":"Xangri-lá/RS","n":320,"pl":0},{"name":"Lajeado/RS","n":277,"pl":51},{"name":"Itapema/SC","n":274,"pl":2},{"name":"Venâncio Aires/RS","n":177,"pl":9},{"name":"Caxias do Sul/RS","n":48,"pl":2},{"name":"Santa Cruz do Sul – Limpeza","n":9,"pl":5},{"name":"São José/PR","n":1,"pl":1}];</script>
+<script>window.__CONF = {"url":"https://hflumcroobqohvkudyyp.supabase.co","key":"sb_publishable_vv5gU2w-V47myuMFBLc2FQ__KsMukOd"}; window.__UNITS = [{"name":"Porto Alegre/RS","n":2545,"pl":2545},{"name":"Matriz – Santa Cruz do Sul","n":1839,"pl":1839},{"name":"Uruguaiana/RS","n":466,"pl":466},{"name":"Xangri-lá/RS","n":320,"pl":320},{"name":"Lajeado/RS","n":277,"pl":277},{"name":"Itapema/SC","n":274,"pl":274},{"name":"Venâncio Aires/RS","n":177,"pl":177},{"name":"Caxias do Sul/RS","n":48,"pl":48},{"name":"Santa Cruz do Sul – Limpeza","n":9,"pl":9},{"name":"São José/PR","n":1,"pl":1}];</script>
 <style>
 /* Layout: painel de acompanhamento ao vivo. Faixa de números, "Atenção agora" e unidades à esquerda, atividade ao vivo e conferentes à direita. */
 :root {
@@ -274,7 +274,7 @@ button.kpi:hover { border-color: var(--accent); }
     var ppct = ptot ? Math.min(100, Math.round(pdone / ptot * 100)) : 0, pt = Math.max(1, ptot);
     $('#progPct').textContent = ppct + '%'; $('#progBar').setAttribute('aria-valuenow', ppct);
     $('#progBar').innerHTML = '<i class="b-ok" style="width:' + Math.min(100, (pdone - pbad) / pt * 100) + '%"></i><i class="b-bad" style="width:' + Math.min(100, pbad / pt * 100) + '%"></i>';
-    $('#progTxt').textContent = pdone + ' de ' + ptot + ' bens com placa conferidos' + (u ? ' em ' + u : ' em todas as unidades') + (pbad ? ' · ' + pbad + ' com problema' : '');
+    $('#progTxt').textContent = pdone + ' de ' + ptot + ' bens conferidos' + (u ? ' em ' + u : ' em todas as unidades') + (pbad ? ' · ' + pbad + ' com problema' : '');
     if (flashProb) { var kp = $('#kProb'); if (kp) kp.classList.add('flash'); flashProb = false; }
     renderAlerts(items); renderUnits(C); renderFeed(u); renderPeople(ses); renderCloseBanner(); renderKpiDetail(C, items, ses, u);
     var np = USERS.filter(function (u) { return u.status === 'pendente'; }).length, n = Object.keys(unseen).length + np;
@@ -306,15 +306,15 @@ button.kpi:hover { border-color: var(--accent); }
       var okc = Math.max(0, mine - bad), t = Math.max(1, pl);
       var en = ENC[n], enHtml;
       if (en) enHtml = '<div class="enc"><span class="chip ok">Contagem encerrada</span><span>' + esc(fmtDt(en.encerrado_em)) + ' · por ' + esc(en.conferente) + ' · ' + (en.faltam ? '<b style="color:var(--miss)">faltaram ' + en.faltam + ' de ' + en.total + '</b>' : 'nada faltou') + '</span>' + (en.faltam ? '<button class="btn" type="button" data-miss="' + encodeURIComponent(n) + '">Ver o que faltou</button>' : '') + '<button class="btn" type="button" data-reopen="' + encodeURIComponent(n) + '">Reabrir contagem</button></div>';
-      else if (people.length || mine) enHtml = '<div class="enc"><span class="chip un">Em andamento</span><span>faltam <b>' + Math.max(0, pl - mine) + '</b> com placa</span></div>';
+      else if (people.length || mine) enHtml = '<div class="enc"><span class="chip un">Em andamento</span><span>faltam <b>' + Math.max(0, pl - mine) + '</b></span></div>';
       else enHtml = '<div class="enc"><span class="chip un">Não iniciada</span></div>';
       return '<div class="unit' + (en ? ' done' : hi ? ' warn' : '') + '"><div class="nm"><span>' + esc(n) + '</span><span>' + (pl ? Math.min(100, Math.round(mine / pl * 100)) + '%' : '') + '</span>' + (hi ? '<span class="chip alta">' + hi + ' grave' + (hi > 1 ? 's' : '') + '</span>' : '') + '</div>' +
         '<div class="bar"><i class="b-ok" style="width:' + Math.min(100, okc / t * 100) + '%"></i><i class="b-bad" style="width:' + Math.min(100, bad / t * 100) + '%"></i></div>' +
-        '<div class="nums"><span><b>' + mine + '</b> de ' + pl + ' com placa</span><span><b>' + bad + '</b> não batem</span><span><b>' + other + '</b> outra unid.</span><span><b>' + novos + '</b> novos</span></div>' +
+        '<div class="nums"><span><b>' + mine + '</b> de ' + pl + ' bens</span><span><b>' + bad + '</b> não batem</span><span><b>' + other + '</b> outra unid.</span><span><b>' + novos + '</b> novos</span></div>' +
         enHtml + '<div class="who">' + (act.length ? '<span class="dot on"></span>Agora: ' + esc(act.join(', ')) : (people.length ? 'Sem atividade recente' : 'Ninguém conferindo ainda')) + '</div></div>';
     }).join('');
     $('#units').innerHTML = html;
-    $('#unitsHint').textContent = 'Progresso conta só os bens que já têm placa na planilha.';
+    $('#unitsHint').textContent = 'O progresso conta todos os bens da base, com ou sem placa.';
   }
   function describe(e) {
     var p = esc(e.placa || 'Sem placa');
@@ -364,7 +364,7 @@ button.kpi:hover { border-color: var(--accent); }
         var pl = (UNITS.filter(function (x) { return x.name === n; })[0] || {}).pl || 0, mine = 0, bad = 0, outros = 0;
         Object.keys(C.latest).forEach(function (k) { var e = C.latest[k]; if (e.unidade !== n) return; if (e.tipo === 'novo' || e.tipo === 'transf') { outros++; return; } if (!e.origem || e.origem === n) { mine++; if (e.tipo === 'bad' || e.tipo === 'erro') bad++; } });
         var p = pl ? Math.min(100, Math.round(mine / pl * 100)) : 0, tt = Math.max(1, pl);
-        return '<div class="kd-g"><div class="kd-h"><b>' + esc(n) + '</b><b>' + (pl ? p + '%' : '—') + '</b></div><div class="bar"><i class="b-ok" style="width:' + Math.min(100, (mine - bad) / tt * 100) + '%"></i><i class="b-bad" style="width:' + Math.min(100, bad / tt * 100) + '%"></i></div><div class="kd-r"><span><b>' + mine + '</b> de ' + pl + ' com placa</span><span>' + bad + ' com problema · ' + outros + ' outros</span></div></div>';
+        return '<div class="kd-g"><div class="kd-h"><b>' + esc(n) + '</b><b>' + (pl ? p + '%' : '—') + '</b></div><div class="bar"><i class="b-ok" style="width:' + Math.min(100, (mine - bad) / tt * 100) + '%"></i><i class="b-bad" style="width:' + Math.min(100, bad / tt * 100) + '%"></i></div><div class="kd-r"><span><b>' + mine + '</b> de ' + pl + ' bens</span><span>' + bad + ' com problema · ' + outros + ' outros</span></div></div>';
       }).join('') + '</div>';
     } else if (KSEL === 'prob' || KSEL === 'novos') {
       var list = items.filter(function (e) { return KSEL === 'novos' ? e.tipo === 'novo' : sev(e) === 'alta'; }).sort(function (a, b) { return b.id - a.id; });
@@ -400,7 +400,7 @@ button.kpi:hover { border-color: var(--accent); }
     bn.hidden = false;
     bn.innerHTML = '<div class="ab-t"><b>' + (list.length > 1 ? list.length + ' filiais encerraram a contagem' : 'Uma filial encerrou a contagem') + '</b></div>' + list.map(function (k) {
       var e = ENC[k], q = encodeURIComponent(k);
-      return '<div class="ab-r"><span><b>' + esc(k) + '</b> · ' + esc(fmtDt(e.encerrado_em)) + ' · por ' + esc(e.conferente) + ' · ' + (e.faltam ? '<b style="color:var(--miss)">faltaram ' + e.faltam + ' de ' + e.total + ' bens com placa</b>' : 'nada faltou') + '</span><span>' +
+      return '<div class="ab-r"><span><b>' + esc(k) + '</b> · ' + esc(fmtDt(e.encerrado_em)) + ' · por ' + esc(e.conferente) + ' · ' + (e.faltam ? '<b style="color:var(--miss)">faltaram ' + e.faltam + ' de ' + e.total + ' bens</b>' : 'nada faltou') + '</span><span>' +
         (e.faltam ? '<button class="btn" type="button" data-miss="' + q + '">Ver o que faltou</button> ' : '') + '<button class="btn go" type="button" data-oke="' + q + '">Ok, vi</button></span></div>';
     }).join('');
   }
@@ -410,8 +410,8 @@ button.kpi:hover { border-color: var(--accent); }
     var bens = [], from = 0, step = 1000;
     try { for (;;) { var r = await sb.from('conf_bens').select('id,et,descr,loc,emp').eq('fil', unit).order('id').range(from, from + step - 1); if (r.error) throw r.error; bens = bens.concat(r.data); if (r.data.length < step) break; from += step; } }
     catch (e) { $('#missN').textContent = 'não consegui carregar'; return; }
-    MISS = bens.filter(function (b) { return b.et && !done[b.id]; });
-    $('#missN').textContent = MISS.length + ' bens com placa sem conferência';
+    MISS = bens.filter(function (b) { return !done[b.id]; });
+    $('#missN').textContent = MISS.length + ' bens sem conferência';
     $('#missList').innerHTML = MISS.slice(0, 400).map(function (b) { return '<li><span><span class="pl">' + esc(b.et) + '</span></span><span class="ds">' + esc(b.descr || '') + '</span><span class="sm">' + esc([b.emp, b.loc].filter(Boolean).join(' · ')) + '</span></li>'; }).join('') + (MISS.length > 400 ? '<li class="empty">Mostrando 400. Use "Copiar lista" para levar todos.</li>' : '') || '<li class="empty">Nada faltou.</li>';
   }
   $('#missX').onclick = function () { $('#missDlg').hidden = true; };
@@ -623,7 +623,7 @@ button.kpi:hover { border-color: var(--accent); }
     };
   }
   var H = {
-    resumo: ['Unidade', 'Bens com placa na base', 'Conferidos', 'Não batem', 'Erros informados', 'Outra unidade', 'Itens novos', 'Problemas graves'],
+    resumo: ['Unidade', 'Bens na base', 'Conferidos', 'Não batem', 'Erros informados', 'Outra unidade', 'Itens novos', 'Problemas graves'],
     conf: ['ID do bem', 'Placa', 'Descrição', 'Resultado', 'Situação', 'Onde está / cliente', 'Observações', 'Unidade do conferente', 'Filial na base', 'Conferente', 'Data e hora'],
     probs: ['Gravidade', 'Unidade', 'Placa', 'Descrição', 'Motivo', 'Observações', 'Conferente', 'Data e hora'],
     novos: ['Placa', 'Descrição', 'Tipo', 'Empresa', 'Onde está', 'NF / data de compra', 'Observações', 'Unidade', 'Conferente', 'Data e hora'],
