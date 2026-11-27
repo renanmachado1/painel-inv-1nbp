@@ -87,6 +87,14 @@ select { border: 1px solid var(--line); border-radius: 10px; background: var(--s
 .dot.on { background: var(--ok); }
 .login { max-width: 420px; margin: 8vh auto; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 24px; display: flex; flex-direction: column; gap: 12px; }
 .login input { width: 100%; border: 2px solid var(--line); border-radius: 10px; background: var(--surface2); padding: 10px 12px; }
+.alertbar { background: var(--bad-bg); border: 2px solid var(--bad); border-radius: 14px; padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; animation: abpulse 2.4s ease-in-out infinite; }
+.alertbar .ab-t b { font-size: 19px; color: var(--bad); }
+.alertbar .ab-r { display: flex; justify-content: space-between; align-items: center; gap: 8px 14px; flex-wrap: wrap; background: var(--surface); border-radius: 10px; padding: 8px 12px; }
+.alertbar .ab-r .btn { font-size: 14px; padding: 7px 12px; }
+.alertbar .btn.go { background: var(--ok); color: #fff; border-color: transparent; }
+:root[data-theme="dark"] .alertbar .btn.go { color: #08210f; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .alertbar .btn.go { color: #08210f; } }
+@keyframes abpulse { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--bad) 30%, transparent); } }
 .seg { display: flex; gap: 6px; }
 .seg button { flex: 1; border: 1px solid var(--line); background: var(--surface2); border-radius: 10px; padding: 8px; font-weight: 600; cursor: pointer; }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
@@ -128,6 +136,8 @@ select { border: 1px solid var(--line); border-radius: 10px; background: var(--s
       <button class="btn" id="btnOut" type="button">Sair</button>
     </div>
   </div>
+
+  <div class="alertbar" id="accessBanner" hidden role="alert"></div>
 
   <div class="kpis" id="kpis"></div>
 
@@ -242,7 +252,8 @@ select { border: 1px solid var(--line); border-radius: 10px; background: var(--s
     $('#progTxt').textContent = pdone + ' de ' + ptot + ' bens com placa conferidos' + (u ? ' em ' + u : ' em todas as unidades') + (pbad ? ' · ' + pbad + ' com problema' : '');
     if (flashProb) { var kp = $('#kProb'); if (kp) kp.classList.add('flash'); flashProb = false; }
     renderAlerts(items); renderUnits(C); renderFeed(u); renderPeople(ses);
-    var n = Object.keys(unseen).length; document.title = (n ? '(' + n + ') ' : '') + titleBase;
+    var np = USERS.filter(function (u) { return u.status === 'pendente'; }).length, n = Object.keys(unseen).length + np;
+    document.title = (np ? '(' + np + ' acesso' + (np > 1 ? 's' : '') + ') ' : n ? '(' + n + ') ' : '') + titleBase;
   }
   function renderAlerts(items) {
     var hide = $('#hideSeen').checked;
@@ -339,8 +350,15 @@ select { border: 1px solid var(--line); border-radius: 10px; background: var(--s
   function toEmail(v) { v = String(v || '').trim(); if (v.indexOf('@') >= 0) return v.toLowerCase(); return v.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, '.').replace(/[^a-z0-9._-]/g, '') + '@conferencia.app'; }
   var UST = { pendente: 'Pendente', aprovado: 'Liberado', recusado: 'Recusado', bloqueado: 'Bloqueado' };
   function renderUsers() {
-    var pend = USERS.filter(function (u) { return u.status === 'pendente'; }).length, b = $('#pendBadge');
+    var plist = USERS.filter(function (u) { return u.status === 'pendente'; }), pend = plist.length, b = $('#pendBadge');
     b.textContent = pend + (pend === 1 ? ' pedido novo' : ' pedidos novos'); b.hidden = !pend;
+    var bn = $('#accessBanner'), UB = function (id, label, attr, cls) { return '<button class="btn ' + (cls || '') + '" type="button" data-uid="' + id + '" ' + attr + '>' + label + '</button> '; };
+    bn.hidden = !pend;
+    bn.innerHTML = !pend ? '' : '<div class="ab-t"><b>' + pend + (pend === 1 ? ' pedido de acesso aguardando liberação' : ' pedidos de acesso aguardando liberação') + '</b></div>' +
+      plist.slice(0, 6).map(function (u) {
+        return '<div class="ab-r"><span><b>' + esc(u.nome) + '</b> <span class="hint">(' + esc(u.usuario) + ')</span> ' + (u.quer_admin ? '<span class="chip media">quer ser administrador</span>' : '<span class="chip un">equipe</span>') + '</span><span>' +
+          (u.quer_admin ? UB(u.id, 'Liberar como administrador', 'data-rpc="conf_promover"', 'go') : UB(u.id, 'Liberar', 'data-st="aprovado"', 'go')) + UB(u.id, 'Recusar', 'data-st="recusado"') + '</span></div>';
+      }).join('') + (pend > 6 ? '<span class="hint">+ ' + (pend - 6) + ' no quadro Acessos, mais abaixo</span>' : '');
     var order = { pendente: 0, aprovado: 1, recusado: 2, bloqueado: 2 };
     var list = USERS.slice().sort(function (a, c) { return order[a.status] - order[c.status] || new Date(c.criado_em) - new Date(a.criado_em); });
     $('#usersList').innerHTML = list.map(function (u) {
@@ -358,12 +376,13 @@ select { border: 1px solid var(--line); border-radius: 10px; background: var(--s
     if (old) r.data.forEach(function (u) { if (u.status === 'pendente' && !old[u.id]) { toast('Novo pedido de acesso: ' + u.nome); beep(); } });
     seenUsers = {}; r.data.forEach(function (u) { seenUsers[u.id] = 1; }); renderUsers();
   }
-  $('#usersList').addEventListener('click', async function (e) {
+  async function onUserAction(e) {
     var id = e.target.getAttribute && e.target.getAttribute('data-uid'), st = e.target.getAttribute('data-st'), rpc = e.target.getAttribute('data-rpc'); if (!id || !(st || rpc)) return;
     var r = rpc ? await sb.rpc(rpc, { uid: id }) : await sb.from('conf_usuarios').update({ status: st, decidido_em: new Date().toISOString() }).eq('id', id);
     if (r.error) { toast('Não consegui alterar o acesso'); return; }
     toast(rpc === 'conf_promover' ? 'Agora é administrador' : rpc === 'conf_rebaixar' ? 'Administrador removido' : st === 'aprovado' ? 'Acesso liberado' : 'Acesso ' + UST[st].toLowerCase()); loadUsers();
-  });
+  }
+  $('#usersList').addEventListener('click', onUserAction); $('#accessBanner').addEventListener('click', onUserAction);
   async function loadBaseCount() { var r = await sb.from('conf_bens').select('id', { count: 'exact', head: true }); $('#baseCount').textContent = r.error ? '' : (r.count || 0) + ' bens carregados'; }
   $('#baseFile').addEventListener('change', async function (e) {
     var f = e.target.files && e.target.files[0]; if (!f) return; var msg = $('#baseMsg');
