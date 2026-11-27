@@ -42,7 +42,17 @@ h2 { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: .08em; text-t
 .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; padding: 11px 18px; font-size: 16px; font-weight: 700; }
 .btn.small { font-size: 12.5px; padding: 4px 9px; border-radius: 8px; }
 select { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 7px 10px; }
-.kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+button.kpi { text-align: left; font: inherit; color: inherit; cursor: pointer; width: 100%; }
+button.kpi:hover { border-color: var(--accent); }
+.kpi[aria-expanded="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
+.kpi .kx { display: block; font-size: 11.5px; color: var(--accent); font-style: normal; font-weight: 700; margin-top: 3px; }
+.kdetail { margin-top: -2px; }
+.kd-g { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; background: var(--surface2); min-width: 0; }
+.kd-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.kd-r { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 14px; }
+.kd-r span:last-child { color: var(--muted); font-size: 13px; }
+.kd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
 .kpi { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; min-width: 0; }
 .kpi b { display: block; font-size: 30px; line-height: 1.1; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .kpi span { font-size: 12.5px; color: var(--muted); font-weight: 600; }
@@ -145,6 +155,7 @@ select { border: 1px solid var(--line); border-radius: 10px; background: var(--s
   <div class="alertbar" id="closeBanner" hidden role="alert"></div>
 
   <div class="kpis" id="kpis"></div>
+  <section class="card kdetail" id="kpiDetail" hidden></section>
 
   <section class="card" id="progCard">
     <div class="hd"><h2>Progresso da conferência</h2><span class="hint" id="progTxt"></span></div>
@@ -251,12 +262,12 @@ select { border: 1px solid var(--line); border-radius: 10px; background: var(--s
     var active = ses.filter(function (s) { return Date.now() - new Date(s.last).getTime() < 10 * 60000; }).length;
     var last = EV.length ? EV[EV.length - 1].criado_em : null;
     $('#kpis').innerHTML =
-      '<div class="kpi"><b>' + active + '</b><span>Conferentes ativos (últimos 10 min)</span></div>' +
-      '<div class="kpi ok"><b>' + ok + '</b><span>Bens conferidos</span></div>' +
-      '<div class="kpi miss" id="kProb"><b>' + probs + '</b><span>Problemas graves em aberto</span></div>' +
-      '<div class="kpi bad"><b>' + novos + '</b><span>Itens novos</span></div>' +
-      '<div class="kpi"><b style="font-size:22px">' + (last ? ago(last) : '—') + '</b><span>Última atividade</span></div>' +
-      '<div class="kpi ' + (Object.keys(ENC).length ? 'ok' : '') + '"><b>' + Object.keys(ENC).length + ' de ' + (UNITS.length || '?') + '</b><span>Filiais com a contagem encerrada</span></div>';
+      kpiBtn('ativos', '', active, 'Conferentes ativos (últimos 10 min)') +
+      kpiBtn('conf', 'ok', ok, 'Bens conferidos') +
+      kpiBtn('prob', 'miss', probs, 'Problemas graves em aberto', ' id="kProb"') +
+      kpiBtn('novos', 'bad', novos, 'Itens novos') +
+      kpiBtn('ultima', '', last ? ago(last) : '—', 'Última atividade', '', 'font-size:22px') +
+      kpiBtn('enc', Object.keys(ENC).length ? 'ok' : '', Object.keys(ENC).length + ' de ' + (UNITS.length || '?'), 'Filiais com a contagem encerrada');
     var ptot = 0, pdone = 0, pbad = 0;
     UNITS.forEach(function (x) { if (!u || x.name === u) ptot += x.pl || 0; });
     items.forEach(function (e) { if (e.tipo === 'novo' || e.tipo === 'transf') return; if (!e.origem || e.origem === e.unidade) { pdone++; if (e.tipo === 'bad' || e.tipo === 'erro') pbad++; } });
@@ -265,7 +276,7 @@ select { border: 1px solid var(--line); border-radius: 10px; background: var(--s
     $('#progBar').innerHTML = '<i class="b-ok" style="width:' + Math.min(100, (pdone - pbad) / pt * 100) + '%"></i><i class="b-bad" style="width:' + Math.min(100, pbad / pt * 100) + '%"></i>';
     $('#progTxt').textContent = pdone + ' de ' + ptot + ' bens com placa conferidos' + (u ? ' em ' + u : ' em todas as unidades') + (pbad ? ' · ' + pbad + ' com problema' : '');
     if (flashProb) { var kp = $('#kProb'); if (kp) kp.classList.add('flash'); flashProb = false; }
-    renderAlerts(items); renderUnits(C); renderFeed(u); renderPeople(ses); renderCloseBanner();
+    renderAlerts(items); renderUnits(C); renderFeed(u); renderPeople(ses); renderCloseBanner(); renderKpiDetail(C, items, ses, u);
     var np = USERS.filter(function (u) { return u.status === 'pendente'; }).length, n = Object.keys(unseen).length + np;
     document.title = (np ? '(' + np + ' acesso' + (np > 1 ? 's' : '') + ') ' : n ? '(' + n + ') ' : '') + titleBase;
   }
@@ -323,6 +334,57 @@ select { border: 1px solid var(--line); border-radius: 10px; background: var(--s
       var on = Date.now() - new Date(s.last).getTime() < 10 * 60000;
       return '<tr><td><span class="dot' + (on ? ' on' : '') + '"></span>' + esc(s.nome) + '</td><td>' + esc(s.unidade) + '</td><td>' + s.n + '</td><td>' + ago(s.last) + '</td></tr>';
     }).join('') || '<tr><td colspan="4" class="hint">Ninguém entrou ainda.</td></tr>');
+  }
+
+  /* ---------- KPIs que abrem o detalhe ---------- */
+  var KSEL = '';
+  function kpiBtn(k, cls, val, label, attrs, bstyle) {
+    return '<button type="button" class="kpi ' + cls + '" data-k="' + k + '" aria-expanded="' + (KSEL === k) + '"' + (attrs || '') + '><b' + (bstyle ? ' style="' + bstyle + '"' : '') + '>' + val + '</b><span>' + label + '</span><i class="kx">' + (KSEL === k ? 'fechar ▴' : 'ver detalhes ▾') + '</i></button>';
+  }
+  $('#kpis').addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-k]'); if (!b) return; var k = b.getAttribute('data-k'); KSEL = KSEL === k ? '' : k; render(); });
+  $('#kpiDetail').addEventListener('click', function (e) { if (e.target.closest && e.target.closest('[data-kclose]')) { KSEL = ''; render(); } });
+  function renderKpiDetail(C, items, ses, u) {
+    var box = $('#kpiDetail'); if (!KSEL) { box.hidden = true; box.innerHTML = ''; return; }
+    var t = '', body = '', empty = '<div class="hint">Nada por aqui ainda.</div>';
+    var unitNames = UNITS.map(function (x) { return x.name; }).filter(function (n) { return !u || n === u; });
+    if (KSEL === 'ativos') {
+      t = 'Quem está conferindo, por unidade';
+      var by = {}; ses.forEach(function (s) { (by[s.unidade] = by[s.unidade] || []).push(s); });
+      var on = function (s) { return Date.now() - new Date(s.last).getTime() < 10 * 60000; };
+      body = '<div class="kd-grid">' + Object.keys(by).sort(function (a, b) { return by[b].filter(on).length - by[a].filter(on).length; }).map(function (n) {
+        var arr = by[n].sort(function (a, b) { return new Date(b.last) - new Date(a.last); }), no = arr.filter(on).length;
+        return '<div class="kd-g"><div class="kd-h"><b>' + esc(n) + '</b><span class="chip ' + (no ? 'ok' : 'un') + '">' + no + ' online</span></div>' + arr.map(function (s) { return '<div class="kd-r"><span><span class="dot' + (on(s) ? ' on' : '') + '"></span>' + esc(s.nome) + '</span><span>' + s.n + ' registros · ' + ago(s.last) + '</span></div>'; }).join('') + '</div>';
+      }).join('') + '</div>';
+      var nobody = unitNames.filter(function (n) { return !by[n]; });
+      if (!Object.keys(by).length) body = empty;
+      if (nobody.length) body += '<div class="hint" style="margin-top:8px"><b>Ninguém conferindo ainda:</b> ' + esc(nobody.join(', ')) + '</div>';
+    } else if (KSEL === 'conf') {
+      t = 'Bens conferidos, por unidade';
+      body = '<div class="kd-grid">' + unitNames.map(function (n) {
+        var pl = (UNITS.filter(function (x) { return x.name === n; })[0] || {}).pl || 0, mine = 0, bad = 0, outros = 0;
+        Object.keys(C.latest).forEach(function (k) { var e = C.latest[k]; if (e.unidade !== n) return; if (e.tipo === 'novo' || e.tipo === 'transf') { outros++; return; } if (!e.origem || e.origem === n) { mine++; if (e.tipo === 'bad' || e.tipo === 'erro') bad++; } });
+        var p = pl ? Math.min(100, Math.round(mine / pl * 100)) : 0, tt = Math.max(1, pl);
+        return '<div class="kd-g"><div class="kd-h"><b>' + esc(n) + '</b><b>' + (pl ? p + '%' : '—') + '</b></div><div class="bar"><i class="b-ok" style="width:' + Math.min(100, (mine - bad) / tt * 100) + '%"></i><i class="b-bad" style="width:' + Math.min(100, bad / tt * 100) + '%"></i></div><div class="kd-r"><span><b>' + mine + '</b> de ' + pl + ' com placa</span><span>' + bad + ' com problema · ' + outros + ' outros</span></div></div>';
+      }).join('') + '</div>';
+    } else if (KSEL === 'prob' || KSEL === 'novos') {
+      var list = items.filter(function (e) { return KSEL === 'novos' ? e.tipo === 'novo' : sev(e) === 'alta'; }).sort(function (a, b) { return b.id - a.id; });
+      t = KSEL === 'novos' ? 'Itens novos cadastrados (' + list.length + ')' : 'Problemas graves em aberto (' + list.length + ')';
+      body = list.length ? '<ul class="list">' + list.slice(0, 200).map(function (e) {
+        return '<li><span><span class="pl">' + esc(e.placa || 'Sem placa') + '</span> <span class="chip un">' + esc(e.unidade) + '</span></span><span class="tm">' + hhmm(e.criado_em) + '</span><span class="ds">' + esc(e.descricao || '') + '</span><span class="sm">' + esc((KSEL === 'prob' ? why(e) + ' · ' : '') + e.conferente + (e.onde ? ' · ' + e.onde : '')) + '</span></li>';
+      }).join('') + '</ul>' : empty;
+    } else if (KSEL === 'ultima') {
+      t = 'Últimas atividades';
+      var ev = filterUnit(EV, u).slice(-25).reverse();
+      body = ev.length ? '<ul class="list">' + ev.map(function (e) { return '<li><span><span class="chip ' + (e.tipo === 'ok' ? 'ok' : (sev(e) || 'un')) + '">' + (LABEL[e.tipo] || e.tipo) + '</span> <span class="chip un">' + esc(e.unidade) + '</span> <b>' + esc(e.conferente) + '</b></span><span class="tm">' + hhmm(e.criado_em) + ' · ' + ago(e.criado_em) + '</span>' + describe(e) + '</li>'; }).join('') + '</ul>' : empty;
+    } else if (KSEL === 'enc') {
+      t = 'Encerramento da contagem, por filial';
+      body = '<div class="kd-grid">' + unitNames.map(function (n) {
+        var en = ENC[n];
+        return '<div class="kd-g"><div class="kd-h"><b>' + esc(n) + '</b><span class="chip ' + (en ? 'ok' : 'un') + '">' + (en ? 'Encerrada' : 'Em aberto') + '</span></div>' + (en ? '<div class="kd-r"><span>' + esc(fmtDt(en.encerrado_em)) + ' · por ' + esc(en.conferente) + '</span><span>' + (en.faltam ? 'faltaram ' + en.faltam + ' de ' + en.total : 'nada faltou') + '</span></div>' : '<div class="kd-r"><span>Contagem ainda não encerrada</span></div>') + '</div>';
+      }).join('') + '</div>';
+    }
+    box.hidden = false;
+    box.innerHTML = '<div class="hd"><h2>' + t + '</h2><button class="btn small" type="button" data-kclose="1">Fechar</button></div>' + body;
   }
 
   /* ---------- encerramento da contagem por filial ---------- */
