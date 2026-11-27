@@ -72,6 +72,9 @@ select { border: 1px solid var(--line); border-radius: 10px; background: var(--s
 .empty { padding: 18px 12px; text-align: center; color: var(--muted); font-size: 14px; display: block !important; }
 .units { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
 .unit { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; background: var(--surface2); min-width: 0; }
+.unit.done { border-color: var(--ok); background: var(--ok-bg); }
+.unit .enc { display: flex; gap: 6px 10px; flex-wrap: wrap; align-items: center; font-size: 13px; color: var(--ink); }
+.unit .enc .btn { font-size: 12.5px; padding: 4px 9px; }
 .unit.warn { border-color: var(--miss); background: var(--miss-bg); }
 .unit .nm { font-weight: 700; display: flex; justify-content: space-between; gap: 8px; }
 .unit .nums { display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
@@ -139,6 +142,8 @@ select { border: 1px solid var(--line); border-radius: 10px; background: var(--s
 
   <div class="alertbar" id="accessBanner" hidden role="alert"></div>
 
+  <div class="alertbar" id="closeBanner" hidden role="alert"></div>
+
   <div class="kpis" id="kpis"></div>
 
   <section class="card" id="progCard">
@@ -178,6 +183,13 @@ select { border: 1px solid var(--line); border-radius: 10px; background: var(--s
     </div>
   </div>
 </div>
+<div id="missDlg" hidden style="position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:16px">
+  <section class="card" style="width:min(720px,100%);max-height:88vh;display:flex;flex-direction:column;gap:10px">
+    <div class="hd"><h2 id="missT">Faltou conferir</h2><span class="hint" id="missN"></span></div>
+    <ul class="list" id="missList" style="overflow:auto;min-height:80px"></ul>
+    <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" id="missCopy" type="button">Copiar lista (planilha)</button><button class="btn" id="missX" type="button">Fechar</button></div>
+  </section>
+</div>
 <div id="toast" hidden style="position:fixed;left:50%;transform:translateX(-50%);bottom:18px;background:var(--ink);color:var(--surface);padding:10px 18px;border-radius:99px;font-weight:600;font-size:14px;z-index:30"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -192,6 +204,7 @@ select { border: 1px solid var(--line); border-radius: 10px; background: var(--s
   var flashProb = false, sb = null, EV = [], seenIds = {}, lastId = 0, firstLoad = true, soundOn = true, unseen = {}, titleBase = document.title;
   var LABEL = { ok: 'Confere', bad: 'Não bate', transf: 'Outra unidade', erro: 'Erro informado', novo: 'Novo item', entrou: 'Entrou', desfeito: 'Desfeito' };
   var SIT_OK = ['Localizado / em uso', 'Com cliente (comodato ativo)'];
+  var ENC = {}, encSeen = {}, MISS = []; try { encSeen = JSON.parse(localStorage.getItem('conf-admin-enc-visto') || '{}'); } catch (e) {}
   var seen = {}; try { seen = JSON.parse(localStorage.getItem('conf-admin-visto') || '{}'); } catch (e) {}
 
   function esc(t) { var d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; }
@@ -242,7 +255,8 @@ select { border: 1px solid var(--line); border-radius: 10px; background: var(--s
       '<div class="kpi ok"><b>' + ok + '</b><span>Bens conferidos</span></div>' +
       '<div class="kpi miss" id="kProb"><b>' + probs + '</b><span>Problemas graves em aberto</span></div>' +
       '<div class="kpi bad"><b>' + novos + '</b><span>Itens novos</span></div>' +
-      '<div class="kpi"><b style="font-size:22px">' + (last ? ago(last) : '—') + '</b><span>Última atividade</span></div>';
+      '<div class="kpi"><b style="font-size:22px">' + (last ? ago(last) : '—') + '</b><span>Última atividade</span></div>' +
+      '<div class="kpi ' + (Object.keys(ENC).length ? 'ok' : '') + '"><b>' + Object.keys(ENC).length + ' de ' + (UNITS.length || '?') + '</b><span>Filiais com a contagem encerrada</span></div>';
     var ptot = 0, pdone = 0, pbad = 0;
     UNITS.forEach(function (x) { if (!u || x.name === u) ptot += x.pl || 0; });
     items.forEach(function (e) { if (e.tipo === 'novo' || e.tipo === 'transf') return; if (!e.origem || e.origem === e.unidade) { pdone++; if (e.tipo === 'bad' || e.tipo === 'erro') pbad++; } });
@@ -251,7 +265,7 @@ select { border: 1px solid var(--line); border-radius: 10px; background: var(--s
     $('#progBar').innerHTML = '<i class="b-ok" style="width:' + Math.min(100, (pdone - pbad) / pt * 100) + '%"></i><i class="b-bad" style="width:' + Math.min(100, pbad / pt * 100) + '%"></i>';
     $('#progTxt').textContent = pdone + ' de ' + ptot + ' bens com placa conferidos' + (u ? ' em ' + u : ' em todas as unidades') + (pbad ? ' · ' + pbad + ' com problema' : '');
     if (flashProb) { var kp = $('#kProb'); if (kp) kp.classList.add('flash'); flashProb = false; }
-    renderAlerts(items); renderUnits(C); renderFeed(u); renderPeople(ses);
+    renderAlerts(items); renderUnits(C); renderFeed(u); renderPeople(ses); renderCloseBanner();
     var np = USERS.filter(function (u) { return u.status === 'pendente'; }).length, n = Object.keys(unseen).length + np;
     document.title = (np ? '(' + np + ' acesso' + (np > 1 ? 's' : '') + ') ' : n ? '(' + n + ') ' : '') + titleBase;
   }
@@ -279,10 +293,14 @@ select { border: 1px solid var(--line); border-radius: 10px; background: var(--s
       var people = Object.keys(C.sess).map(function (k) { return C.sess[k]; }).filter(function (s) { return s.unidade === n; });
       var act = people.filter(function (s) { return Date.now() - new Date(s.last).getTime() < 10 * 60000; }).map(function (s) { return s.nome; });
       var okc = Math.max(0, mine - bad), t = Math.max(1, pl);
-      return '<div class="unit' + (hi ? ' warn' : '') + '"><div class="nm"><span>' + esc(n) + '</span><span>' + (pl ? Math.min(100, Math.round(mine / pl * 100)) + '%' : '') + '</span>' + (hi ? '<span class="chip alta">' + hi + ' grave' + (hi > 1 ? 's' : '') + '</span>' : '') + '</div>' +
+      var en = ENC[n], enHtml;
+      if (en) enHtml = '<div class="enc"><span class="chip ok">Contagem encerrada</span><span>' + esc(fmtDt(en.encerrado_em)) + ' · por ' + esc(en.conferente) + ' · ' + (en.faltam ? '<b style="color:var(--miss)">faltaram ' + en.faltam + ' de ' + en.total + '</b>' : 'nada faltou') + '</span>' + (en.faltam ? '<button class="btn" type="button" data-miss="' + encodeURIComponent(n) + '">Ver o que faltou</button>' : '') + '<button class="btn" type="button" data-reopen="' + encodeURIComponent(n) + '">Reabrir contagem</button></div>';
+      else if (people.length || mine) enHtml = '<div class="enc"><span class="chip un">Em andamento</span><span>faltam <b>' + Math.max(0, pl - mine) + '</b> com placa</span></div>';
+      else enHtml = '<div class="enc"><span class="chip un">Não iniciada</span></div>';
+      return '<div class="unit' + (en ? ' done' : hi ? ' warn' : '') + '"><div class="nm"><span>' + esc(n) + '</span><span>' + (pl ? Math.min(100, Math.round(mine / pl * 100)) + '%' : '') + '</span>' + (hi ? '<span class="chip alta">' + hi + ' grave' + (hi > 1 ? 's' : '') + '</span>' : '') + '</div>' +
         '<div class="bar"><i class="b-ok" style="width:' + Math.min(100, okc / t * 100) + '%"></i><i class="b-bad" style="width:' + Math.min(100, bad / t * 100) + '%"></i></div>' +
         '<div class="nums"><span><b>' + mine + '</b> de ' + pl + ' com placa</span><span><b>' + bad + '</b> não batem</span><span><b>' + other + '</b> outra unid.</span><span><b>' + novos + '</b> novos</span></div>' +
-        '<div class="who">' + (act.length ? '<span class="dot on"></span>Agora: ' + esc(act.join(', ')) : (people.length ? 'Sem atividade recente' : 'Ninguém conferindo ainda')) + '</div></div>';
+        enHtml + '<div class="who">' + (act.length ? '<span class="dot on"></span>Agora: ' + esc(act.join(', ')) : (people.length ? 'Sem atividade recente' : 'Ninguém conferindo ainda')) + '</div></div>';
     }).join('');
     $('#units').innerHTML = html;
     $('#unitsHint').textContent = 'Progresso conta só os bens que já têm placa na planilha.';
@@ -306,6 +324,53 @@ select { border: 1px solid var(--line); border-radius: 10px; background: var(--s
       return '<tr><td><span class="dot' + (on ? ' on' : '') + '"></span>' + esc(s.nome) + '</td><td>' + esc(s.unidade) + '</td><td>' + s.n + '</td><td>' + ago(s.last) + '</td></tr>';
     }).join('') || '<tr><td colspan="4" class="hint">Ninguém entrou ainda.</td></tr>');
   }
+
+  /* ---------- encerramento da contagem por filial ---------- */
+  function fmtDt(v) { var d = new Date(v); return isNaN(d) ? '' : pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + ' às ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+  async function loadEnc(first) {
+    var r = await sb.from('conf_encerramentos').select('*'); if (r.error) return; var m = {}; r.data.forEach(function (x) { m[x.unidade] = x; });
+    if (!first) Object.keys(m).forEach(function (k) { if (!ENC[k] || ENC[k].encerrado_em !== m[k].encerrado_em) { beep(); toast('Filial ' + k + ' encerrou a contagem · ' + (m[k].faltam ? 'faltaram ' + m[k].faltam : 'nada faltou')); } });
+    ENC = m; render();
+  }
+  function renderCloseBanner() {
+    var bn = $('#closeBanner'), list = Object.keys(ENC).filter(function (k) { return !encSeen[k + '|' + ENC[k].encerrado_em]; });
+    if (!list.length) { bn.hidden = true; bn.innerHTML = ''; return; }
+    bn.hidden = false;
+    bn.innerHTML = '<div class="ab-t"><b>' + (list.length > 1 ? list.length + ' filiais encerraram a contagem' : 'Uma filial encerrou a contagem') + '</b></div>' + list.map(function (k) {
+      var e = ENC[k], q = encodeURIComponent(k);
+      return '<div class="ab-r"><span><b>' + esc(k) + '</b> · ' + esc(fmtDt(e.encerrado_em)) + ' · por ' + esc(e.conferente) + ' · ' + (e.faltam ? '<b style="color:var(--miss)">faltaram ' + e.faltam + ' de ' + e.total + ' bens com placa</b>' : 'nada faltou') + '</span><span>' +
+        (e.faltam ? '<button class="btn" type="button" data-miss="' + q + '">Ver o que faltou</button> ' : '') + '<button class="btn go" type="button" data-oke="' + q + '">Ok, vi</button></span></div>';
+    }).join('');
+  }
+  async function showMissing(unit) {
+    $('#missT').textContent = 'Faltou conferir · ' + unit; $('#missN').textContent = 'carregando…'; $('#missList').innerHTML = ''; $('#missDlg').hidden = false;
+    var C = compute(), done = {}; Object.keys(C.latest).forEach(function (k) { var e = C.latest[k]; if (e.unidade === unit && e.item_id) done[e.item_id] = 1; });
+    var bens = [], from = 0, step = 1000;
+    try { for (;;) { var r = await sb.from('conf_bens').select('id,et,descr,loc,emp').eq('fil', unit).order('id').range(from, from + step - 1); if (r.error) throw r.error; bens = bens.concat(r.data); if (r.data.length < step) break; from += step; } }
+    catch (e) { $('#missN').textContent = 'não consegui carregar'; return; }
+    MISS = bens.filter(function (b) { return b.et && !done[b.id]; });
+    $('#missN').textContent = MISS.length + ' bens com placa sem conferência';
+    $('#missList').innerHTML = MISS.slice(0, 400).map(function (b) { return '<li><span><span class="pl">' + esc(b.et) + '</span></span><span class="ds">' + esc(b.descr || '') + '</span><span class="sm">' + esc([b.emp, b.loc].filter(Boolean).join(' · ')) + '</span></li>'; }).join('') + (MISS.length > 400 ? '<li class="empty">Mostrando 400. Use "Copiar lista" para levar todos.</li>' : '') || '<li class="empty">Nada faltou.</li>';
+  }
+  $('#missX').onclick = function () { $('#missDlg').hidden = true; };
+  $('#missCopy').onclick = function () {
+    var t = MISS.map(function (b) { return [b.et, b.descr, b.emp, b.loc, b.id].map(function (c) { return String(c == null ? '' : c).replace(/[\t\r\n]+/g, ' '); }).join('\t'); }).join('\n');
+    function fb() { var ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); toast('Lista copiada'); } catch (e) {} document.body.removeChild(ta); }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { toast('Lista copiada'); }, fb); else fb();
+  };
+  var reopenArm = null;
+  function onEncAction(e) {
+    var b = e.target.closest && e.target.closest('button'); if (!b) return;
+    var m = b.getAttribute('data-miss'), o = b.getAttribute('data-oke'), r = b.getAttribute('data-reopen');
+    if (m) showMissing(decodeURIComponent(m));
+    else if (o) { var k = decodeURIComponent(o); if (ENC[k]) { encSeen[k + '|' + ENC[k].encerrado_em] = 1; try { localStorage.setItem('conf-admin-enc-visto', JSON.stringify(encSeen)); } catch (x) {} render(); } }
+    else if (r) {
+      var u = decodeURIComponent(r);
+      if (reopenArm !== u) { reopenArm = u; b.textContent = 'Confirmar: reabrir ' + u; b.classList.add('go'); setTimeout(function () { reopenArm = null; b.textContent = 'Reabrir contagem'; b.classList.remove('go'); }, 5000); return; }
+      reopenArm = null; sb.from('conf_encerramentos').delete().eq('unidade', u).then(function (x) { if (x.error) toast('Não consegui reabrir'); else { toast('Contagem de ' + u + ' reaberta'); loadEnc(true); } });
+    }
+  }
+  $('#units').addEventListener('click', onEncAction); $('#closeBanner').addEventListener('click', onEncAction);
 
   /* ---------- alerta de problema novo ---------- */
   var actx = null;
@@ -406,7 +471,8 @@ select { border: 1px solid var(--line); border-radius: 10px; background: var(--s
     loadUsers(); loadBaseCount(); setInterval(loadUsers, 10000);
     sb.channel('conf-usuarios').on('postgres_changes', { event: '*', schema: 'public', table: 'conf_usuarios' }, function () { loadUsers(); }).subscribe();
     try { await loadAll(); } catch (e) { setLive('off', 'Erro ao carregar'); $('#feed').innerHTML = '<li class="empty">Não consegui ler os dados. Confira se este usuário tem permissão (veja o arquivo de configuração).</li>'; return; }
-    firstLoad = false; fillUnits(); render();
+    firstLoad = false; fillUnits(); await loadEnc(true); render();
+    sb.channel('conf-enc').on('postgres_changes', { event: '*', schema: 'public', table: 'conf_encerramentos' }, function () { loadEnc(false); }).subscribe(); setInterval(function () { loadEnc(false); }, 10000);
     sb.channel('conf-eventos').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'conferencia_eventos' }, function (p) { addEvent(p.new, true); fillUnits(); render(); })
       .subscribe(function (st) { if (st === 'SUBSCRIBED') setLive('on', 'Ao vivo'); else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT' || st === 'CLOSED') setLive('off', 'Reconectando… (atualizando a cada 10 s)'); });
     setInterval(poll, 10000); setInterval(render, 20000);
