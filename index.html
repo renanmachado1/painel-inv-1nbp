@@ -213,7 +213,7 @@ button.kpi:hover { border-color: var(--accent); }
   var CFG = window.__CONF || {}, UNITS = window.__UNITS || [];
   try { var sv = JSON.parse(localStorage.getItem('conf-admin-cfg') || 'null'); if (sv && !CFG.url) CFG = sv; } catch (e) {}
   var flashProb = false, sb = null, EV = [], seenIds = {}, lastId = 0, firstLoad = true, soundOn = true, unseen = {}, titleBase = document.title;
-  var LABEL = { ok: 'Confere', bad: 'Não bate', transf: 'Outra unidade', erro: 'Erro informado', novo: 'Novo item', entrou: 'Entrou', desfeito: 'Desfeito' };
+  var LABEL = { ok: 'Confere', bad: 'Não bate', transf: 'Outra unidade', erro: 'Erro informado', novo: 'Novo item', entrou: 'Entrou', desfeito: 'Desfeito', relato: 'Relato de erro' };
   var SIT_OK = ['Localizado / em uso', 'Com cliente (comodato ativo)'];
   var ENC = {}, encSeen = {}, MISS = []; try { encSeen = JSON.parse(localStorage.getItem('conf-admin-enc-visto') || '{}'); } catch (e) {}
   var seen = {}; try { seen = JSON.parse(localStorage.getItem('conf-admin-visto') || '{}'); } catch (e) {}
@@ -224,7 +224,7 @@ button.kpi:hover { border-color: var(--accent); }
   function ago(iso) { var s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000); if (s < 60) return 'agora'; if (s < 3600) return 'há ' + Math.round(s / 60) + ' min'; return 'há ' + Math.floor(s / 3600) + ' h ' + Math.round((s % 3600) / 60) + ' min'; }
   function toast(m) { var t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(function () { t.hidden = true; }, 2600); }
   function sev(e) {
-    if (e.tipo === 'bad' || e.tipo === 'erro') return 'alta';
+    if (e.tipo === 'bad' || e.tipo === 'erro' || e.tipo === 'relato') return 'alta';
     if (e.tipo === 'ok' && /não localizado/i.test(e.situacao || '')) return 'alta';
     if (e.tipo === 'transf' || e.tipo === 'novo') return 'media';
     if (e.tipo === 'ok' && e.situacao && SIT_OK.indexOf(e.situacao) < 0) return 'media';
@@ -233,6 +233,7 @@ button.kpi:hover { border-color: var(--accent); }
   function why(e) {
     if (e.tipo === 'bad') return 'Não bate com a descrição';
     if (e.tipo === 'erro') return 'Erro informado pelo conferente';
+    if (e.tipo === 'relato') return 'Relato de erro sobre item já contado' + (e.extra && e.extra.contado_por ? ' por ' + e.extra.contado_por : '') + (e.obs ? ': ' + e.obs : '');
     if (e.tipo === 'transf') return 'Placa de outra unidade (' + (e.origem || '?') + ') encontrada aqui';
     if (e.tipo === 'novo') return 'Item novo, fora da base';
     if (e.tipo === 'ok') return 'Situação: ' + e.situacao;
@@ -257,7 +258,7 @@ button.kpi:hover { border-color: var(--accent); }
   function render() {
     var C = compute(), u = $('#unitSel').value, items = filterUnit(Object.keys(C.latest).map(function (k) { return C.latest[k]; }), u);
     var ok = 0, probs = 0, novos = 0;
-    items.forEach(function (e) { if (e.tipo === 'novo') novos++; else ok++; if (sev(e) === 'alta') probs++; });
+    items.forEach(function (e) { if (e.tipo === 'novo') novos++; else if (e.tipo !== 'relato') ok++; if (sev(e) === 'alta') probs++; });
     var ses = Object.keys(C.sess).map(function (k) { return C.sess[k]; }).filter(function (s) { return !u || s.unidade === u; });
     var active = ses.filter(function (s) { return Date.now() - new Date(s.last).getTime() < 10 * 60000; }).length;
     var last = EV.length ? EV[EV.length - 1].criado_em : null;
