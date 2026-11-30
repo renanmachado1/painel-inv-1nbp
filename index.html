@@ -42,7 +42,9 @@ h2 { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: .08em; text-t
 .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; padding: 11px 18px; font-size: 16px; font-weight: 700; }
 .btn.small { font-size: 12.5px; padding: 4px 9px; border-radius: 8px; }
 select { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 7px 10px; }
-.kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+.kpis { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; }
+.kpi.total { border-color: var(--ink); }
+.kpi.total small { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-top: 2px; }
 button.kpi { text-align: left; font: inherit; color: inherit; cursor: pointer; width: 100%; }
 button.kpi:hover { border-color: var(--accent); }
 .kpi[aria-expanded="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
@@ -73,6 +75,20 @@ button.kpi:hover { border-color: var(--accent); }
 .list li:last-child { border-bottom: 0; }
 .list li.new { animation: flash 2.4s; }
 .list li.seen { opacity: .55; }
+.tlist { max-height: 760px; }
+.pnums { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+.pnums .pn { background: var(--surface2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.pnums .pn b { font-size: 28px; line-height: 1.05; font-variant-numeric: tabular-nums; color: var(--bad); }
+.pnums .pn span { font-size: 12.5px; color: var(--muted); }
+.ttabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.ttabs button { border: 1px solid var(--line); background: var(--surface2); color: var(--ink); border-radius: 99px; padding: 5px 12px; font-weight: 600; font-size: 13px; cursor: pointer; }
+.ttabs button[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.list .tr { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
+.list .tr select, .list .tr input { font: inherit; padding: 7px 9px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--ink); min-width: 0; }
+.list .tr select { flex: 1 1 230px; }
+.list .tr input { flex: 1 1 180px; }
+.list .tr .btn.go { background: var(--ok); color: #fff; border-color: var(--ok); }
+.list .libinfo { grid-column: 1 / -1; font-size: 13px; color: var(--ok); font-weight: 600; overflow-wrap: anywhere; }
 .list .pl { font-family: var(--font-mono); font-weight: 600; }
 .list .tm { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .list .ds { grid-column: 1 / -1; font-size: 14px; overflow-wrap: anywhere; }
@@ -165,8 +181,16 @@ button.kpi:hover { border-color: var(--accent); }
   <div class="cols">
     <div class="stack">
       <section class="card">
-        <div class="hd"><h2>Atenção agora</h2><label class="hint"><input type="checkbox" id="hideSeen" checked> esconder os que já vi</label></div>
-        <ul class="list" id="alerts"></ul>
+        <div class="hd"><h2>Para tratar</h2><div class="ttabs" id="tTabs"></div></div>
+        <p class="hint" style="margin:0">Escolha o que fazer em cada item e clique em <b>Liberar para a planilha oficial</b>. Só o que for liberado entra na lista de ajustes.</p>
+        <ul class="list tlist" id="alerts"></ul>
+        <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" id="btnLibCopy" type="button">Copiar ajustes liberados (planilha)</button><button class="btn" id="btnLibXlsx" type="button">Baixar ajustes liberados (Excel)</button><span class="hint" id="libN" style="align-self:center"></span></div>
+      </section>
+      <section class="card" id="plaqCard">
+        <div class="hd"><h2>Para plaquear</h2><span class="hint">novos (fora da base) + bens da base sem placa</span></div>
+        <div class="pnums" id="plaqNums"></div>
+        <div style="overflow-x:auto"><table class="people" id="plaqUnits"></table></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" id="btnPlaqCopy" type="button">Copiar lista (planilha)</button><button class="btn" id="btnPlaqXlsx" type="button">Baixar lista (Excel)</button></div>
       </section>
       <section class="card">
         <div class="hd"><h2>Unidades</h2><span class="hint" id="unitsHint"></span></div>
@@ -226,7 +250,7 @@ button.kpi:hover { border-color: var(--accent); }
   function sev(e) {
     if (e.tipo === 'bad' || e.tipo === 'erro' || e.tipo === 'relato') return 'alta';
     if (e.tipo === 'ok' && /não localizado/i.test(e.situacao || '')) return 'alta';
-    if (e.tipo === 'transf' || e.tipo === 'novo') return 'media';
+    if (e.tipo === 'transf') return 'media';
     if (e.tipo === 'ok' && e.situacao && SIT_OK.indexOf(e.situacao) < 0) return 'media';
     return '';
   }
@@ -258,15 +282,19 @@ button.kpi:hover { border-color: var(--accent); }
   function render() {
     var C = compute(), u = $('#unitSel').value, items = filterUnit(Object.keys(C.latest).map(function (k) { return C.latest[k]; }), u);
     var ok = 0, probs = 0, novos = 0;
-    items.forEach(function (e) { if (e.tipo === 'novo') novos++; else if (e.tipo !== 'relato') ok++; if (sev(e) === 'alta') probs++; });
+    items.forEach(function (e) { if (e.tipo === 'novo') novos++; else if (e.tipo !== 'relato') ok++; if (sev(e) === 'alta' && stateOf(e).st !== 'liberado') probs++; });
     var ses = Object.keys(C.sess).map(function (k) { return C.sess[k]; }).filter(function (s) { return !u || s.unidade === u; });
     var active = ses.filter(function (s) { return Date.now() - new Date(s.last).getTime() < 10 * 60000; }).length;
     var last = EV.length ? EV[EV.length - 1].criado_em : null;
+    var tAll = Object.keys(C.latest).map(function (k) { return C.latest[k]; }), tNovos = 0, tBase = 0, tBaseTot = 0;
+    tAll.forEach(function (e) { if (e.tipo === 'novo') tNovos++; else if (e.tipo === 'ok' || e.tipo === 'bad' || e.tipo === 'transf' || e.tipo === 'erro') tBase++; });
+    UNITS.forEach(function (x) { tBaseTot += x.pl || 0; });
     $('#kpis').innerHTML =
+      kpiBtn('total', 'total', tBase + tNovos, 'Total contado, todas as unidades (' + tBase + ' da base + ' + tNovos + ' novos)') +
       kpiBtn('ativos', '', active, 'Conferentes ativos (últimos 10 min)') +
       kpiBtn('conf', 'ok', ok, 'Bens conferidos') +
       kpiBtn('prob', 'miss', probs, 'Problemas graves em aberto', ' id="kProb"') +
-      kpiBtn('novos', 'bad', novos, 'Itens novos') +
+      kpiBtn('novos', 'bad', plaqList(items).length, 'Itens para plaquear (novos + sem placa)') +
       kpiBtn('ultima', '', last ? ago(last) : '—', 'Última atividade', '', 'font-size:22px') +
       kpiBtn('enc', Object.keys(ENC).length ? 'ok' : '', Object.keys(ENC).length + ' de ' + (UNITS.length || '?'), 'Filiais com a contagem encerrada');
     var ptot = 0, pdone = 0, pbad = 0;
@@ -277,20 +305,108 @@ button.kpi:hover { border-color: var(--accent); }
     $('#progBar').innerHTML = '<i class="b-ok" style="width:' + Math.min(100, (pdone - pbad) / pt * 100) + '%"></i><i class="b-bad" style="width:' + Math.min(100, pbad / pt * 100) + '%"></i>';
     $('#progTxt').textContent = pdone + ' de ' + ptot + ' bens conferidos' + (u ? ' em ' + u : ' em todas as unidades') + (pbad ? ' · ' + pbad + ' com problema' : '');
     if (flashProb) { var kp = $('#kProb'); if (kp) kp.classList.add('flash'); flashProb = false; }
-    renderAlerts(items); renderUnits(C); renderFeed(u); renderPeople(ses); renderCloseBanner(); renderKpiDetail(C, items, ses, u);
+    PLAQ = renderPlaq(items); renderAlerts(items); renderUnits(C); renderFeed(u); renderPeople(ses); renderCloseBanner(); renderKpiDetail(C, items, ses, u);
     var np = USERS.filter(function (u) { return u.status === 'pendente'; }).length, n = Object.keys(unseen).length + np;
     document.title = (np ? '(' + np + ' acesso' + (np > 1 ? 's' : '') + ') ' : n ? '(' + n + ') ' : '') + titleBase;
   }
-  function renderAlerts(items) {
-    var hide = $('#hideSeen').checked;
-    var list = items.filter(function (e) { return sev(e); }).sort(function (a, b) { return b.id - a.id; }).filter(function (e) { return !(hide && seen[e.id]); });
-    $('#alerts').innerHTML = list.slice(0, 150).map(function (e) {
-      var s = sev(e);
-      return '<li class="' + (unseen[e.id] ? 'new' : '') + (seen[e.id] ? ' seen' : '') + '"><span><span class="pl">' + esc(e.placa || 'Sem placa') + '</span> <span class="chip ' + s + '">' + (s === 'alta' ? 'Grave' : 'Atenção') + '</span> <span class="chip un">' + esc(e.unidade) + '</span></span><span class="tm">' + hhmm(e.criado_em) + '</span>' +
-        '<span class="ds">' + esc(e.descricao || '') + '</span><span class="sm">' + esc(why(e)) + ' · ' + esc(e.conferente) + (e.onde ? ' · ' + esc(e.onde) : '') + '</span>' + (e.obs ? '<span class="ob">Obs.: ' + esc(e.obs) + '</span>' : '') +
-        '<span class="ac">' + (seen[e.id] ? '' : '<button class="btn small" type="button" data-seen="' + e.id + '">Marcar como visto</button>') + '</span></li>';
-    }).join('') || '<li class="empty">Nenhum problema em aberto.</li>';
+  /* ---------- itens para plaquear: novos (fora da base) + bens da base que estão sem placa ---------- */
+  function semPlaca(e) { return !!((e.extra && e.extra.sem_placa) || (e.tipo !== 'novo' && e.placa && e.item_id && e.placa === e.item_id)); }
+  function plaqList(items) {
+    var out = [];
+    items.forEach(function (e) {
+      var x = e.extra || {};
+      if (e.tipo === 'novo') out.push({ e: e, kind: 'Novo', why: 'Não está na base do inventário', id: '', placa: e.placa || '', tipo: x.tipo || '', emp: x.empresa || '', nf: x.nf || '' });
+      else if ((e.tipo === 'ok' || e.tipo === 'bad' || e.tipo === 'erro') && semPlaca(e)) out.push({ e: e, kind: 'Sem placa', why: 'Está na base, mas sem placa colada', id: e.item_id || '', placa: x.placa_colada || '', tipo: x.conta || '', emp: x.empresa || '', nf: '' });
+    });
+    return out.sort(function (a, b) { return String(a.e.unidade).localeCompare(String(b.e.unidade)) || a.e.id - b.e.id; });
   }
+  function plaqRows(list) {
+    var rows = [['Unidade', 'Motivo', 'ID do bem (base)', 'Descrição', 'Onde está', 'Placa informada', 'Tipo / conta', 'Empresa', 'NF / compra', 'Observações', 'Conferente', 'Quando']];
+    list.forEach(function (p) { var e = p.e; rows.push([e.unidade, p.why, p.id, e.descricao || '', e.onde || '', p.placa || 'PRECISA DE PLACA', p.tipo, p.emp, p.nf, e.obs || '', e.conferente, new Date(e.criado_em).toLocaleString('pt-BR')]); });
+    return rows;
+  }
+  function renderPlaq(items) {
+    var list = plaqList(items), nNovo = list.filter(function (p) { return p.kind === 'Novo'; }).length, nSem = list.length - nNovo, nFalta = list.filter(function (p) { return !p.placa; }).length, by = {};
+    list.forEach(function (p) { var b = by[p.e.unidade] = by[p.e.unidade] || { n: 0, s: 0 }; if (p.kind === 'Novo') b.n++; else b.s++; });
+    $('#plaqNums').innerHTML = '<div class="pn"><b>' + list.length + '</b><span>itens para plaquear</span></div><div class="pn"><b>' + nNovo + '</b><span>novos, fora da base</span></div><div class="pn"><b>' + nSem + '</b><span>da base, sem placa</span></div><div class="pn"><b>' + nFalta + '</b><span>ainda sem placa</span></div>';
+    var us = Object.keys(by).sort(function (a, b) { return (by[b].n + by[b].s) - (by[a].n + by[a].s); });
+    $('#plaqUnits').innerHTML = us.length ? '<tr><th>Unidade</th><th>Novos</th><th>Sem placa</th><th>Total</th></tr>' + us.map(function (n) { return '<tr><td>' + esc(n) + '</td><td>' + by[n].n + '</td><td>' + by[n].s + '</td><td><b>' + (by[n].n + by[n].s) + '</b></td></tr>'; }).join('') : '<tr><td class="hint">Nenhum item sem placa ou novo até agora.</td></tr>';
+    return list;
+  }
+  /* ---------- tratamento: decidir e liberar para a planilha oficial ---------- */
+  var TRAT = {}, TF = 'pend', PLAQ = [];
+  function stateOf(e) { var t = TRAT[e.chave]; if (!t) return { st: '', t: null }; if (t.event_id !== e.id) return { st: '', t: t, stale: true }; return { st: t.status, t: t }; }
+  function decisions(e) {
+    if (e.tipo === 'bad') return ['Corrigir a descrição na planilha', 'Trocar a etiqueta (placa) do bem', 'Ajustar o local na planilha', 'Sem ajuste (manter como está)'];
+    if (e.tipo === 'erro') return ['Corrigir o cadastro na planilha', 'Ajustar o local na planilha', 'Sem ajuste (manter como está)'];
+    if (e.tipo === 'relato') return ['Corrigir a contagem do colega', 'Corrigir o cadastro na planilha', 'Sem ajuste (manter como está)'];
+    if (e.tipo === 'transf') return ['Transferir para ' + e.unidade + ' (ajustar a filial na planilha)', 'Manter na filial de origem', 'Ajustar o local na planilha'];
+    return ['Baixar o bem', 'Ajustar a situação na planilha', 'Ajustar o local na planilha', 'Sem ajuste (manter como está)'];
+  }
+  function myName() { var u = USERS.filter(function (x) { return x.id === MYID; })[0]; return u ? u.nome : 'Administrador'; }
+  function evById(id) { id = +id; for (var i = EV.length - 1; i >= 0; i--) if (EV[i].id === id) return EV[i]; return null; }
+  function renderAlerts(items) {
+    var all = items.filter(function (e) { return sev(e); }).sort(function (a, b) { return b.id - a.id; }).map(function (e) { return { e: e, s: stateOf(e) }; });
+    var pend = all.filter(function (x) { return x.s.st !== 'liberado'; }), lib = all.filter(function (x) { return x.s.st === 'liberado'; });
+    $('#tTabs').innerHTML = '<button type="button" data-tf="pend" aria-pressed="' + (TF === 'pend') + '">Para tratar (' + pend.length + ')</button><button type="button" data-tf="lib" aria-pressed="' + (TF === 'lib') + '">Liberados (' + lib.length + ')</button>';
+    $('#libN').textContent = lib.length ? lib.length + ' liberado' + (lib.length > 1 ? 's' : '') + (all.length === lib.length ? ' · tudo tratado' : '') : '';
+    var list = TF === 'lib' ? lib : pend;
+    $('#alerts').innerHTML = list.slice(0, 150).map(function (x) {
+      var e = x.e, s = sev(e), t = x.s.t;
+      var head = '<li class="' + (unseen[e.id] ? 'new' : '') + '"><span><span class="pl">' + esc(e.placa || 'Sem placa') + '</span> <span class="chip ' + s + '">' + (s === 'alta' ? 'Grave' : 'Atenção') + '</span> <span class="chip un">' + esc(e.unidade) + '</span>' +
+        (x.s.st === 'reconferir' ? ' <span class="chip media">Reconferência pedida</span>' : '') + (x.s.stale ? ' <span class="chip media">Mudou depois da decisão</span>' : '') + '</span><span class="tm">' + hhmm(e.criado_em) + '</span>' +
+        '<span class="ds">' + esc(e.descricao || '') + '</span><span class="sm">' + esc(why(e)) + ' · ' + esc(e.conferente) + (e.onde ? ' · ' + esc(e.onde) : '') + '</span>' + (e.obs ? '<span class="ob">Obs.: ' + esc(e.obs) + '</span>' : '');
+      if (x.s.st === 'liberado') return head + '<span class="libinfo">Liberado para a planilha oficial: ' + esc(t.decisao) + (t.obs ? ' · ' + esc(t.obs) : '') + ' · por ' + esc(t.por || '?') + ' em ' + esc(fmtDt(t.decidido_em)) + '</span><span class="ac"><button class="btn small" type="button" data-unlib="' + e.id + '">Desfazer liberação</button></span></li>';
+      return head + '<span class="tr"><select aria-label="O que fazer">' + decisions(e).map(function (d) { return '<option>' + esc(d) + '</option>'; }).join('') + '</select><input type="text" maxlength="300" placeholder="Observação (opcional)" aria-label="Observação"><button class="btn go" type="button" data-lib="' + e.id + '">Liberar para a planilha oficial</button><button class="btn" type="button" data-rec="' + e.id + '">Pedir reconferência</button></span></li>';
+    }).join('') || '<li class="empty">' + (TF === 'lib' ? 'Nada liberado ainda.' : 'Nada para tratar. Tudo certo.') + '</li>';
+  }
+  async function saveTrat(e, dec, note, status) {
+    var row = { chave: e.chave, unidade: e.unidade, item_id: e.item_id || null, placa: e.placa || null, descricao: (e.descricao || '').slice(0, 400), problema: why(e).slice(0, 400), decisao: dec, obs: note || null, status: status, por: myName(), event_id: e.id, decidido_em: new Date().toISOString() };
+    var r = await sb.from('conf_tratamentos').upsert(row, { onConflict: 'chave' });
+    if (r.error) { toast('Não consegui salvar. Tente de novo.'); return; }
+    TRAT[e.chave] = row; toast(status === 'liberado' ? 'Liberado para a planilha oficial' : 'Reconferência pedida'); render(); loadTrat();
+  }
+  async function loadTrat() {
+    if (!sb) return; var r = await sb.from('conf_tratamentos').select('*'); if (r.error) return;
+    var m = {}; r.data.forEach(function (x) { m[x.chave] = x; }); TRAT = m; render();
+  }
+  function libRows() {
+    var C = compute(), u = $('#unitSel').value, rows = [['Unidade', 'ID do bem', 'Placa', 'Descrição', 'Problema apontado', 'Decisão', 'Observação do administrador', 'Liberado por', 'Liberado em']];
+    Object.keys(TRAT).map(function (k) { return TRAT[k]; }).filter(function (t) { var e = C.latest[t.chave]; return t.status === 'liberado' && e && e.id === t.event_id && (!u || t.unidade === u); })
+      .sort(function (a, b) { return String(a.unidade).localeCompare(String(b.unidade)) || String(a.item_id || a.placa).localeCompare(String(b.item_id || b.placa)); })
+      .forEach(function (t) { rows.push([t.unidade, t.item_id || '', t.placa || '', t.descricao || '', t.problema || '', t.decisao, t.obs || '', t.por || '', new Date(t.decidido_em).toLocaleString('pt-BR')]); });
+    return rows;
+  }
+  $('#tTabs').addEventListener('click', function (ev) { var f = ev.target.getAttribute && ev.target.getAttribute('data-tf'); if (f) { TF = f; render(); } });
+  $('#alerts').addEventListener('click', function (ev) {
+    var b = ev.target.closest && ev.target.closest('button'); if (!b) return;
+    var li = b.closest('li'), id = b.getAttribute('data-lib') || b.getAttribute('data-rec') || b.getAttribute('data-unlib'), e = id && evById(id); if (!e) return;
+    if (b.hasAttribute('data-unlib')) { b.disabled = true; sb.from('conf_tratamentos').delete().eq('chave', e.chave).then(function (r) { if (r.error) { toast('Não consegui desfazer'); b.disabled = false; return; } delete TRAT[e.chave]; toast('Liberação desfeita'); render(); loadTrat(); }); return; }
+    var dec = li.querySelector('select').value, note = li.querySelector('input').value.replace(/\s+/g, ' ').trim(); b.disabled = true;
+    if (b.hasAttribute('data-rec')) saveTrat(e, 'Reconferir', note, 'reconferir'); else saveTrat(e, dec, note, 'liberado');
+  });
+  $('#btnPlaqCopy').onclick = function () {
+    var rows = plaqRows(PLAQ); if (rows.length < 2) { toast('Nada para plaquear ainda'); return; }
+    var t = rows.map(function (r) { return r.map(function (c) { return String(c).replace(/[\t\r\n]+/g, ' '); }).join('\t'); }).join('\n');
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { toast('Copiado: ' + (rows.length - 1) + ' itens'); }, function () { toast('Não consegui copiar'); }); else toast('Não consegui copiar');
+  };
+  $('#btnPlaqXlsx').onclick = function () {
+    var rows = plaqRows(PLAQ); if (rows.length < 2) { toast('Nada para plaquear ainda'); return; }
+    var ws = XLSX.utils.aoa_to_sheet(rows), wb = XLSX.utils.book_new(); ws['!cols'] = [24, 32, 16, 46, 28, 16, 22, 18, 20, 30, 20, 19].map(function (w) { return { wch: w }; });
+    XLSX.utils.book_append_sheet(wb, ws, 'Para plaquear');
+    saveBlob(new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'itens-para-plaquear_' + stampName() + '.xlsx'); toast('Excel gerado');
+  };
+  $('#btnLibCopy').onclick = function () {
+    var rows = libRows(); if (rows.length < 2) { toast('Nada liberado ainda'); return; }
+    var t = rows.map(function (r) { return r.map(function (c) { return String(c).replace(/[\t\r\n]+/g, ' '); }).join('\t'); }).join('\n');
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { toast('Copiado: ' + (rows.length - 1) + ' ajustes'); }, function () { toast('Não consegui copiar'); }); else toast('Não consegui copiar');
+  };
+  $('#btnLibXlsx').onclick = function () {
+    var rows = libRows(); if (rows.length < 2) { toast('Nada liberado ainda'); return; }
+    var ws = XLSX.utils.aoa_to_sheet(rows), wb = XLSX.utils.book_new(); ws['!cols'] = [24, 14, 12, 46, 40, 40, 30, 20, 19].map(function (w) { return { wch: w }; });
+    XLSX.utils.book_append_sheet(wb, ws, 'Ajustes liberados');
+    saveBlob(new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'ajustes-liberados_' + stampName() + '.xlsx'); toast('Excel gerado');
+  };
   function renderUnits(C) {
     var names = {}; UNITS.forEach(function (x) { names[x.name] = x; });
     Object.keys(C.latest).forEach(function (k) { var e = C.latest[k]; if (e.unidade && !names[e.unidade]) names[e.unidade] = { name: e.unidade, n: 0, pl: 0 }; });
@@ -300,7 +416,7 @@ button.kpi:hover { border-color: var(--accent); }
       Object.keys(C.latest).forEach(function (k) {
         var e = C.latest[k]; if (e.unidade !== n) return;
         if (e.tipo === 'novo') novos++; else if (e.tipo === 'transf') other++; else if (e.origem === n || !e.origem) { mine++; if (e.tipo === 'bad' || e.tipo === 'erro') bad++; }
-        if (sev(e) === 'alta') hi++;
+        if (sev(e) === 'alta' && stateOf(e).st !== 'liberado') hi++;
       });
       var people = Object.keys(C.sess).map(function (k) { return C.sess[k]; }).filter(function (s) { return s.unidade === n; });
       var act = people.filter(function (s) { return Date.now() - new Date(s.last).getTime() < 10 * 60000; }).map(function (s) { return s.nome; });
@@ -348,7 +464,14 @@ button.kpi:hover { border-color: var(--accent); }
     var box = $('#kpiDetail'); if (!KSEL) { box.hidden = true; box.innerHTML = ''; return; }
     var t = '', body = '', empty = '<div class="hint">Nada por aqui ainda.</div>';
     var unitNames = UNITS.map(function (x) { return x.name; }).filter(function (n) { return !u || n === u; });
-    if (KSEL === 'ativos') {
+    if (KSEL === 'total') {
+      t = 'Total contado, todas as unidades';
+      var nm = {}; UNITS.forEach(function (x) { nm[x.name] = { pl: x.pl || 0, b: 0, n: 0, s: 0 }; });
+      Object.keys(C.latest).forEach(function (k) { var e = C.latest[k], r = nm[e.unidade] = nm[e.unidade] || { pl: 0, b: 0, n: 0, s: 0 }; if (e.tipo === 'novo') r.n++; else if (e.tipo === 'ok' || e.tipo === 'bad' || e.tipo === 'transf' || e.tipo === 'erro') { r.b++; if (semPlaca(e)) r.s++; } });
+      var gb = 0, gn = 0, gs = 0, gp = 0; Object.keys(nm).forEach(function (n) { gb += nm[n].b; gn += nm[n].n; gs += nm[n].s; gp += nm[n].pl; });
+      body = '<div class="pnums"><div class="pn"><b>' + (gb + gn) + '</b><span>total contado</span></div><div class="pn"><b>' + gb + '</b><span>bens da base conferidos (de ' + gp + ')</span></div><div class="pn"><b>' + gn + '</b><span>itens novos, fora da base</span></div><div class="pn"><b>' + gs + '</b><span>da base, sem placa</span></div></div>' +
+        '<div style="overflow-x:auto"><table class="people"><tr><th>Unidade</th><th>Da base</th><th>Novos</th><th>Total</th></tr>' + Object.keys(nm).sort(function (a, b) { return (nm[b].b + nm[b].n) - (nm[a].b + nm[a].n); }).map(function (n) { var r = nm[n]; return '<tr><td>' + esc(n) + '</td><td>' + r.b + ' de ' + r.pl + '</td><td>' + r.n + '</td><td><b>' + (r.b + r.n) + '</b></td></tr>'; }).join('') + '</table></div>';
+    } else if (KSEL === 'ativos') {
       t = 'Quem está conferindo, por unidade';
       var by = {}; ses.forEach(function (s) { (by[s.unidade] = by[s.unidade] || []).push(s); });
       var on = function (s) { return Date.now() - new Date(s.last).getTime() < 10 * 60000; };
@@ -368,11 +491,19 @@ button.kpi:hover { border-color: var(--accent); }
         return '<div class="kd-g"><div class="kd-h"><b>' + esc(n) + '</b><b>' + (pl ? p + '%' : '—') + '</b></div><div class="bar"><i class="b-ok" style="width:' + Math.min(100, (mine - bad) / tt * 100) + '%"></i><i class="b-bad" style="width:' + Math.min(100, bad / tt * 100) + '%"></i></div><div class="kd-r"><span><b>' + mine + '</b> de ' + pl + ' bens</span><span>' + bad + ' com problema · ' + outros + ' outros</span></div></div>';
       }).join('') + '</div>';
     } else if (KSEL === 'prob' || KSEL === 'novos') {
-      var list = items.filter(function (e) { return KSEL === 'novos' ? e.tipo === 'novo' : sev(e) === 'alta'; }).sort(function (a, b) { return b.id - a.id; });
-      t = KSEL === 'novos' ? 'Itens novos cadastrados (' + list.length + ')' : 'Problemas graves em aberto (' + list.length + ')';
+      var list = items.filter(function (e) { return KSEL === 'novos' ? false : (sev(e) === 'alta' && stateOf(e).st !== 'liberado'); }).sort(function (a, b) { return b.id - a.id; });
+      if (KSEL === 'novos') {
+        var pl = PLAQ.slice().sort(function (a, b) { return b.e.id - a.e.id; });
+        t = 'Itens para plaquear (' + pl.length + ')';
+        body = pl.length ? '<ul class="list">' + pl.slice(0, 200).map(function (p) {
+          var e = p.e; return '<li><span><span class="pl">' + esc(p.placa || 'Sem placa') + '</span> <span class="chip ' + (p.kind === 'Novo' ? 'media' : 'un') + '">' + (p.kind === 'Novo' ? 'Novo' : 'Da base, sem placa') + '</span> <span class="chip un">' + esc(e.unidade) + '</span></span><span class="tm">' + hhmm(e.criado_em) + '</span><span class="ds">' + esc(e.descricao || '') + '</span><span class="sm">' + esc(p.why + ' · ' + e.conferente + (e.onde ? ' · ' + e.onde : '')) + '</span></li>';
+        }).join('') + '</ul>' : empty;
+      } else {
+      t = 'Problemas graves em aberto (' + list.length + ')';
       body = list.length ? '<ul class="list">' + list.slice(0, 200).map(function (e) {
-        return '<li><span><span class="pl">' + esc(e.placa || 'Sem placa') + '</span> <span class="chip un">' + esc(e.unidade) + '</span></span><span class="tm">' + hhmm(e.criado_em) + '</span><span class="ds">' + esc(e.descricao || '') + '</span><span class="sm">' + esc((KSEL === 'prob' ? why(e) + ' · ' : '') + e.conferente + (e.onde ? ' · ' + e.onde : '')) + '</span></li>';
+        return '<li><span><span class="pl">' + esc(e.placa || 'Sem placa') + '</span> <span class="chip un">' + esc(e.unidade) + '</span></span><span class="tm">' + hhmm(e.criado_em) + '</span><span class="ds">' + esc(e.descricao || '') + '</span><span class="sm">' + esc(why(e) + ' · ' + e.conferente + (e.onde ? ' · ' + e.onde : '')) + '</span></li>';
       }).join('') + '</ul>' : empty;
+      }
     } else if (KSEL === 'ultima') {
       t = 'Últimas atividades';
       var ev = filterUnit(EV, u).slice(-25).reverse();
@@ -534,7 +665,8 @@ button.kpi:hover { border-color: var(--accent); }
     loadUsers(); loadBaseCount(); setInterval(loadUsers, 10000);
     sb.channel('conf-usuarios').on('postgres_changes', { event: '*', schema: 'public', table: 'conf_usuarios' }, function () { loadUsers(); }).subscribe();
     try { await loadAll(); } catch (e) { setLive('off', 'Erro ao carregar'); $('#feed').innerHTML = '<li class="empty">Não consegui ler os dados. Confira se este usuário tem permissão (veja o arquivo de configuração).</li>'; return; }
-    firstLoad = false; fillUnits(); await loadEnc(true); render();
+    firstLoad = false; fillUnits(); await loadEnc(true); await loadTrat(); render();
+    sb.channel('conf-trat').on('postgres_changes', { event: '*', schema: 'public', table: 'conf_tratamentos' }, function () { loadTrat(); }).subscribe(); setInterval(loadTrat, 10000);
     sb.channel('conf-enc').on('postgres_changes', { event: '*', schema: 'public', table: 'conf_encerramentos' }, function () { loadEnc(false); }).subscribe(); setInterval(function () { loadEnc(false); }, 10000);
     sb.channel('conf-eventos').on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'conferencia_eventos' }, function (p) { addEvent(p.new, true); fillUnits(); render(); })
       .subscribe(function (st) { if (st === 'SUBSCRIBED') setLive('on', 'Ao vivo'); else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT' || st === 'CLOSED') setLive('off', 'Reconectando… (atualizando a cada 10 s)'); });
@@ -576,11 +708,7 @@ button.kpi:hover { border-color: var(--accent); }
   $('#aTabIn').onclick = function () { setAdminMode('in'); }; $('#aTabUp').onclick = function () { setAdminMode('up'); };
   $('#pass').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('#btnLogin').click(); });
   $('#btnOut').onclick = async function () { if (sb) await sb.auth.signOut(); location.reload(); };
-  $('#unitSel').onchange = render; $('#hideSeen').onchange = render;
-  $('#alerts').addEventListener('click', function (e) {
-    var id = e.target.getAttribute && e.target.getAttribute('data-seen'); if (!id) return;
-    seen[id] = 1; delete unseen[id]; try { localStorage.setItem('conf-admin-visto', JSON.stringify(seen)); } catch (x) {} render();
-  });
+  $('#unitSel').onchange = render;
   $('#btnSound').onclick = function () { soundOn = !soundOn; this.textContent = 'Som: ' + (soundOn ? 'ligado' : 'desligado'); this.setAttribute('aria-pressed', soundOn); if (soundOn) beep(); };
   $('#btnTheme').onclick = function () { var r = document.documentElement, c = r.getAttribute('data-theme'), d = c ? c === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches; r.setAttribute('data-theme', d ? 'light' : 'dark'); };
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { unseen = {}; render(); } });
